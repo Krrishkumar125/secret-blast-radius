@@ -233,3 +233,56 @@ test('sarif: valid 2.1.0 shape, repo-relative locations only, no secrets', (t) =
   assert.ok(s.runs[0].tool.driver.rules.every((x) => x.properties['security-severity']));
   leakFree(JSON.stringify(s));
 });
+
+/* ---------- Wrangler, Hugging Face and Stripe CLI tokens (#2) ---------- */
+test('cli tokens: Wrangler, Hugging Face and Stripe CLI across Linux/macOS/Windows paths without leaking values', (t) => {
+  const wranglerTok = 'cf_oauth_' + 'W'.repeat(32);
+  const hfTok = 'hf_' + 'H'.repeat(34);
+  const stripeLive = 'rk_live_' + 'S'.repeat(28);
+  const stripeTest = 'rk_test_' + 'T'.repeat(28);
+
+  const f = fixture({
+    'home/.wrangler/config/default.toml': `oauth_token = "${wranglerTok}"\nrefresh_token = "cf_ref_1234567890"\n`,
+    'home/AppData/Roaming/xdg.config/.wrangler/config/default.toml': `oauth_token = "${wranglerTok}"\n`,
+    'home/.cache/huggingface/token': `${hfTok}\n`,
+    'home/.cache/huggingface/stored_tokens': `# comment\ndefault = ${hfTok}\n`,
+    'home/.config/stripe/config.toml': `[default]\nlive_mode_api_key = "${stripeLive}"\n`,
+    'home/AppData/Roaming/stripe/config.toml': `[default]\ntest_mode_api_key = "${stripeTest}"\n`,
+  });
+  t.after(f.cleanup);
+
+  const r = scan({ home: join(f.root, 'home'), projects: [f.root], env: {}, exec: false, only: ['paas', 'ai'] });
+  const wranglerHits = r.findings.filter((x) => x.title.includes('Wrangler'));
+  const hfHits = r.findings.filter((x) => x.id === 'ai.huggingface-token');
+  const stripeHits = r.findings.filter((x) => x.id === 'stripe.cli-token');
+
+  assert.equal(wranglerHits.length, 2);
+  assert.ok(wranglerHits.every((x) => x.fingerprint?.startsWith('sha256:') && x.detail.includes('wrangler logout')));
+
+  assert.equal(hfHits.length, 2);
+  assert.ok(hfHits.every((x) => x.fingerprint?.startsWith('sha256:') && x.detail.includes('hf auth logout')));
+
+  assert.equal(stripeHits.length, 2);
+  assert.ok(stripeHits.some((x) => x.severity === 'high' && x.location.includes('.config/stripe/config.toml')));
+  assert.ok(stripeHits.some((x) => x.severity === 'medium' && x.location.includes('AppData/Roaming/stripe/config.toml')));
+  assert.ok(stripeHits.every((x) => x.fingerprint?.startsWith('sha256:') && x.detail.includes('stripe logout --all')));
+
+  // Secret values must never appear in serialized output
+  const serialized = JSON.stringify(r);
+  for (const secret of [wranglerTok, hfTok, stripeLive, stripeTest]) {
+    assert.ok(!serialized.includes(secret), 'secret leaked in scan result');
+  }
+});
+
+test('cli tokens: empty, comment-only or publishable-only configs are not flagged', (t) => {
+  const f = fixture({
+    'home/.config/.wrangler/config/default.toml': '# oauth_token = "cf_commented_out_token_1234"\noauth_token = ""\n',
+    'home/.cache/huggingface/token': '# empty token file\n   \n',
+    'home/.huggingface/token': '',
+    'home/.config/stripe/config.toml': '[default]\n# live_mode_api_key = "rk_live_commented_12345678"\nlive_mode_pub_key = "pk_live_1234567890abcdef"\n',
+  });
+  t.after(f.cleanup);
+
+  const r = scan({ home: join(f.root, 'home'), projects: [f.root], env: {}, exec: false, only: ['paas', 'ai'] });
+  assert.equal(r.findings.length, 0);
+});

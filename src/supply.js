@@ -1,7 +1,7 @@
 import { join, relative, basename } from 'node:path';
 import { X509Certificate, createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { readText, listDir, exists, walk, isReference } from './util.js';
+import { readText, listDir, exists, walk, isReference, fingerprint } from './util.js';
 
 const BUNDLED = JSON.parse(readFileSync(new URL('./iocs.json', import.meta.url), 'utf8'));
 const SKIP = new Set(['.git', 'dist', 'build', '.next', '.turbo', 'vendor', '.venv', 'venv', '__pycache__', 'coverage', '.cache']);
@@ -330,6 +330,52 @@ export function scanPaas(ctx) {
   for (const c of cli) for (const p of c.p) {
     const t = readText(p);
     if (t && c.key.test(t)) out.push({ id: 'paas.cli-token', category: 'paas', severity: 'high', title: `${c.name} token stored in plaintext`, location: tilde(ctx, p), detail: `Gives full control of your projects and their env vars. Rotate: ${c.rotate}.` });
+  }
+  const wranglerPaths = new Set([
+    ...(ctx.env?.WRANGLER_HOME ? [join(ctx.env.WRANGLER_HOME, 'config', 'default.toml')] : []),
+    ...(ctx.env?.XDG_CONFIG_HOME ? [join(ctx.env.XDG_CONFIG_HOME, '.wrangler', 'config', 'default.toml')] : []),
+    join(h, '.wrangler', 'config', 'default.toml'),
+    join(h, '.config', '.wrangler', 'config', 'default.toml'),
+    join(h, 'Library', 'Preferences', '.wrangler', 'config', 'default.toml'),
+    join(h, 'AppData', 'Roaming', 'xdg.config', '.wrangler', 'config', 'default.toml'),
+  ]);
+  for (const p of wranglerPaths) {
+    const t = readText(p);
+    if (!t) continue;
+    const m = /^\s*(?:oauth_token|refresh_token)\s*=\s*["']([^"'\s]{8,})["']/m.exec(t);
+    if (m && !isReference(m[1])) {
+      out.push({
+        id: 'paas.cli-token', category: 'paas', severity: 'high',
+        title: 'Cloudflare Wrangler CLI token stored in plaintext',
+        location: tilde(ctx, p), fingerprint: fingerprint(m[1]),
+        detail: 'Grants access to Cloudflare Workers, KV, R2 and account secrets. Rotate: wrangler logout; revoke OAuth sessions or API tokens at dash.cloudflare.com/profile/api-tokens.',
+      });
+    }
+  }
+  const stripePaths = new Set([
+    ...(ctx.env?.XDG_CONFIG_HOME ? [join(ctx.env.XDG_CONFIG_HOME, 'stripe', 'config.toml')] : []),
+    join(h, '.config', 'stripe', 'config.toml'),
+    join(h, 'AppData', 'Roaming', 'stripe', 'config.toml'),
+  ]);
+  for (const p of stripePaths) {
+    const t = readText(p);
+    if (!t) continue;
+    let liveVal = null;
+    let testVal = null;
+    for (const m of t.matchAll(/^\s*(live_mode_api_key|test_mode_api_key)\s*=\s*["']([^"'\s]{8,})["']/gm)) {
+      if (isReference(m[2])) continue;
+      if (m[1] === 'live_mode_api_key' || /^(?:sk|rk)_live_/.test(m[2])) liveVal ??= m[2];
+      else testVal ??= m[2];
+    }
+    const val = liveVal || testVal;
+    if (val) {
+      out.push({
+        id: 'stripe.cli-token', category: 'dotenv', severity: liveVal ? 'high' : 'medium',
+        title: liveVal ? 'Stripe CLI live API key stored in plaintext' : 'Stripe CLI test API key stored in plaintext',
+        location: tilde(ctx, p), fingerprint: fingerprint(val),
+        detail: 'Stripe CLI stores API keys in plaintext config.toml. Rotate: stripe logout --all; revoke or roll the key at dashboard.stripe.com/apikeys.',
+      });
+    }
   }
   const netrc = readText(join(h, '.netrc')) || readText(join(h, '_netrc'));
   if (netrc) {

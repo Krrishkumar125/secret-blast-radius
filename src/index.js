@@ -94,8 +94,8 @@ export const ROTATION = {
     docs: [['Kubernetes: service accounts', 'https://kubernetes.io/docs/reference/access-authn-authz/service-accounts-admin/'], ['Docker: credential stores', 'https://docs.docker.com/reference/cli/docker/login/#credential-stores']],
   },
   paas: {
-    order: 6, label: 'Deploy platforms (Railway, Vercel, Fly, Render, Heroku, Netlify)', redeploy: true,
-    steps: ['Rotate every secret stored in the platform\'s env store at its provider (DB, Stripe, AI keys), then update the variable.', 'Redeploy: services read env vars at start-up.', 'Log the CLI out and back in, and revoke old platform tokens.'],
+    order: 6, label: 'Deploy platforms (Railway, Vercel, Fly, Render, Heroku, Netlify, Cloudflare Wrangler)', redeploy: true,
+    steps: ['Rotate every secret stored in the platform\'s env store at its provider (DB, Stripe, AI keys), then update the variable.', 'Redeploy: services read env vars at start-up.', 'Log the CLI out and back in (`wrangler logout` for Cloudflare), and revoke old platform tokens.'],
     verify: ['The old DB password / API key is rejected by its provider; the redeployed service is healthy.'],
     docs: [['Railway security disclosure (Oct 21, 2026)', 'https://blog.railway.com/p/security-disclosure-wednesday-october-21st']],
   },
@@ -118,7 +118,7 @@ export const ROTATION = {
   },
   ai: {
     order: 9, label: 'AI provider keys and MCP servers',
-    steps: ['Revoke and reissue the keys in each provider console (OpenAI, Anthropic, etc.).', 'Replace literal values in MCP configs with "${ENV_VAR}" references; pin MCP server package versions instead of `npx -y <pkg>`.'],
+    steps: ['Revoke and reissue the keys in each provider console (OpenAI, Anthropic, Hugging Face at huggingface.co/settings/tokens, etc.); run `hf auth logout` for Hugging Face CLI.', 'Replace literal values in MCP configs with "${ENV_VAR}" references; pin MCP server package versions instead of `npx -y <pkg>`.'],
     verify: ['A request with the old key returns 401.'],
     docs: [['Trail of Bits: insecure credential storage in MCP', 'https://blog.trailofbits.com/2025/04/30/insecure-credential-storage-plagues-mcp/']],
   },
@@ -130,7 +130,7 @@ export const ROTATION = {
   },
   dotenv: {
     order: 11, label: 'Application secrets in .env files', redeploy: true,
-    steps: ['Rotate database passwords, payment keys and webhook secrets at each provider.', 'Redeploy: most platforms only read env vars at process start.'],
+    steps: ['Rotate database passwords, payment keys and webhook secrets at each provider. For Stripe CLI, run `stripe logout --all` and roll or revoke the key at dashboard.stripe.com/apikeys.', 'Redeploy: most platforms only read env vars at process start.'],
     verify: ['The old value is rejected by its provider.'],
     docs: [['The Twelve-Factor App: config', 'https://12factor.net/config']],
   },

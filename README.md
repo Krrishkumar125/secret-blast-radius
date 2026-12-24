@@ -35,6 +35,8 @@ Rotation order if this machine is ever compromised: 1. persistence  2. npm  3. a
 
 *(Illustrative output: fingerprints and paths are examples.)*
 
+**New in 0.7:** plaintext CLI token checks for Cloudflare Wrangler (`default.toml`), Hugging Face (`~/.cache/huggingface/token`, `stored_tokens`, `~/.huggingface/token`) and Stripe CLI (`config.toml`), with matching logout and revocation steps in the runbook.
+
 **New in 0.6:** a "Caches, mirrors and artifact stores" step in the rotation plan, right after registry tokens. Revoking a token does not clear the npm, pnpm or Yarn cache, a CI cache, a Verdaccio/Artifactory/Nexus/GitHub Packages mirror or an image layer, and any of them can keep serving a bad version or hold a working credential. A new `caches` check finds where that applies: a non-npmjs registry in `.npmrc`, `.yarnrc.yml` or `bunfig.toml`, credentials inside lockfile `resolved` URLs, Dockerfiles that pass an npm token as `ARG`/`ENV` or `COPY .npmrc`, and workflows that cache `~/.npm` or `node_modules`.
 
 **New in 0.5:** `--html report.html` writes a self-contained, offline HTML report with the rotation plan at the top (no scripts, no external assets, values redacted). New `frontend` check: secrets in `NEXT_PUBLIC_`/`VITE_`/`REACT_APP_`/`EXPO_PUBLIC_` (and Nuxt, Gatsby, Vue CLI, SvelteKit/Astro `PUBLIC_`) variables, which frameworks inline into the browser bundle, and token-shaped secrets inside built JS in `dist`, `build`, `out`, `.next/static`, `public`.
@@ -67,12 +69,12 @@ Every advisory ends the same way: *"rotate everything the machine could access."
 | `github` | gh `hosts.yml` (plaintext fallback), `~/.git-credentials`, `~/.netrc` |
 | `cloud` | `~/.aws/credentials` (long-lived vs session), gcloud ADC, Azure token cache |
 | `kubernetes` | `~/.kube/config` embedded tokens/keys, `~/.docker/config.json` without `credsStore` |
-| `ai` | MCP configs for Claude Code/Desktop, Cursor, Windsurf, VS Code, Zed, Kiro, Gemini; Claude, Gemini and Codex CLI logins |
+| `ai` | MCP configs for Claude Code/Desktop, Cursor, Windsurf, VS Code, Zed, Kiro, Gemini; Claude, Gemini, Codex and Hugging Face CLI logins |
 | `ssh` | Private keys without a passphrase (PEM, PKCS#8, OpenSSH) |
 | `dotenv` | `.env*` files in your projects (names only, never values) |
 | `frontend` | Secrets the browser gets: public-prefixed env vars (`NEXT_PUBLIC_`, `VITE_`, `REACT_APP_`, `EXPO_PUBLIC_`, `NUXT_PUBLIC_`, `GATSBY_`, `VUE_APP_`, `PUBLIC_`) holding a secret, and recognised tokens in built files (`dist`, `build`, `out`, `.next/static`, `.output/public`, `public`). Publishable keys (Stripe `pk_`, Firebase/Google `AIza`, Supabase anon, PostHog, Sentry DSN) are skipped |
 | `env` | Variables a CI step inherits (`NPM_TOKEN`, `AWS_*`, recognised token formats) |
-| `paas` | Railway, Vercel, Fly, Render, Netlify CLI tokens; Heroku in `~/.netrc`; which projects deploy where |
+| `paas` | Railway, Vercel, Fly, Render, Netlify, Cloudflare Wrangler and Stripe CLI tokens; Heroku in `~/.netrc`; which projects deploy where |
 | `caches` | Places that outlive a rotation: private registries and mirrors in `.npmrc` / `.yarnrc.yml` / `bunfig.toml` (Verdaccio, Artifactory, Nexus, GitHub Packages, CodeArtifact recognised), credentials in lockfile `resolved` URLs, Dockerfile `ARG NPM_TOKEN` / `ENV` / `COPY .npmrc` instead of a BuildKit secret mount, GitHub Actions caches of `~/.npm`, pnpm/Yarn stores or `node_modules` |
 | `ecosystems` | RubyGems `~/.gem/credentials`, Cargo `credentials.toml` (the plaintext `cargo:token` store), Composer `auth.json` (global and project), Terraform `credentials.tfrc.json`, Pulumi `credentials.json`, local `.tfstate` files |
 
@@ -239,6 +241,8 @@ import { scan, scanAsync, runbook, toSarif, INCIDENTS } from 'secret-blast-radiu
 const result = scan({ projects: ['.'], incident: 'railway', exec: false });
 const withOsv = await scanAsync({ projects: ['.'], osv: true, history: { since: '2026-09-01' } });
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, test commands and scanner guidelines.
 
 MIT © Krrish Kumar
 
