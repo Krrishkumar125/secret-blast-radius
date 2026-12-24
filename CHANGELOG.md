@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 (2026-12-24)
+
+- New plaintext CLI token checks for Cloudflare Wrangler (`default.toml`), Hugging Face (`~/.cache/huggingface/token`, `stored_tokens`, `~/.huggingface/token`, `HF_TOKEN_PATH`, `HF_HOME`) and Stripe CLI (`config.toml`) across Linux, macOS and Windows paths. Empty, comment-only and publishable-key-only configs are ignored, and secret values are never printed.
+- Rotation plan updated with logout and token revocation steps for Cloudflare Wrangler, Hugging Face CLI and Stripe CLI.
+- Added `CONTRIBUTING.md` with setup, test commands, fixture helpers and scanner guidelines.
+
 ## 0.6.0 (2026-11-26)
 
 - Rotation plan: new step "Caches, mirrors and artifact stores", right after registry tokens. It covers npm, pnpm, Yarn and Bun caches, CI caches (`gh cache delete --all`), rotating a private mirror's own tokens and upstream credentials and purging bad versions from it (Verdaccio, Artifactory, Nexus, GitHub Packages, CodeArtifact), and rebuilding images with `--pull --no-cache` and BuildKit secret mounts. Its verify check: revoke every token, clear the caches, rebuild; if private installs still work, something still holds a credential.

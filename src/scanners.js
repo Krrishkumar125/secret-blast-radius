@@ -339,6 +339,35 @@ export function scanAiConfigs(ctx) {
       }
     } catch {}
   }
+  // Hugging Face CLI token files (~/.cache/huggingface/token, stored_tokens, ~/.huggingface/token, HF_TOKEN_PATH, HF_HOME).
+  const hfTokenPaths = new Set([
+    ...(ctx.env?.HF_TOKEN_PATH ? [ctx.env.HF_TOKEN_PATH] : []),
+    ...(ctx.env?.HF_HOME ? [join(ctx.env.HF_HOME, 'token'), join(ctx.env.HF_HOME, 'stored_tokens')] : []),
+    ...(ctx.env?.XDG_CACHE_HOME ? [join(ctx.env.XDG_CACHE_HOME, 'huggingface', 'token'), join(ctx.env.XDG_CACHE_HOME, 'huggingface', 'stored_tokens')] : []),
+    join(ctx.home, '.cache', 'huggingface', 'token'),
+    join(ctx.home, '.cache', 'huggingface', 'stored_tokens'),
+    join(ctx.home, '.huggingface', 'token'),
+  ]);
+  for (const f of hfTokenPaths) {
+    const t = readText(f);
+    if (!t) continue;
+    let tok = null;
+    if (f.endsWith('stored_tokens')) {
+      const m = /^\s*[^#\s=][^=]*=\s*(\S{8,})/m.exec(t);
+      if (m && !isReference(m[1])) tok = m[1];
+    } else {
+      const line = t.split(/\r?\n/).map((l) => l.trim()).find((l) => l && !l.startsWith('#'));
+      if (line && line.length >= 8 && !isReference(line)) tok = line;
+    }
+    if (tok) {
+      out.push({
+        id: 'ai.huggingface-token', category: 'ai', severity: 'high',
+        title: 'Hugging Face CLI token stored in plaintext',
+        location: tilde(ctx, f), fingerprint: fingerprint(tok),
+        detail: 'Grants Hub read/write access under your account. Rotate: hf auth logout (or huggingface-cli logout) and revoke the token at huggingface.co/settings/tokens.',
+      });
+    }
+  }
   return out;
 }
 
